@@ -1,0 +1,69 @@
+import sys
+import json
+from urllib.parse import urlparse, parse_qs
+
+REDIRECT_PARAMS = {
+    "redirect", "redirect_uri", "redirect_url",
+    "next", "url", "return", "return_url",
+    "return_to", "continue", "dest",
+    "destination", "target", "callback",
+    "goto", "forward", "redir", "returnurl",
+    "redirect_to", "return_path"
+}
+
+seen = set()
+
+
+def extract_url(line):
+    line = line.strip()
+
+    if line.startswith("{"):
+        try:
+            data = json.loads(line)
+            return data.get("request", {}).get("endpoint", "")
+        except (json.JSONDecodeError, AttributeError):
+            return ""
+
+    return line
+
+
+def scan_url(url):
+    try:
+        parsed = urlparse(url)
+
+        if parsed.scheme not in ("http", "https"):
+            return
+
+        params = parse_qs(
+            parsed.query,
+            keep_blank_values=True
+        )
+
+        for param in params:
+            if param.lower() not in REDIRECT_PARAMS:
+                continue
+
+            key = (parsed.netloc, parsed.path, param)
+
+            if key in seen:
+                continue
+
+            seen.add(key)
+
+            print(f"[POTENTIAL] {url}")
+            print(f"  Parameter: {param}", flush=True)
+
+    except ValueError:
+        pass
+
+
+def main():
+    for line in sys.stdin:
+        url = extract_url(line)
+
+        if url:
+            scan_url(url)
+
+
+if __name__ == "__main__":
+    main()
